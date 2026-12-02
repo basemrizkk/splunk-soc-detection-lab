@@ -1,0 +1,9 @@
+# Rule 2 - Suspicious Parent Child Process Execution
+# MITRE ATT&CK: T1047 (Windows Management Instrumentation)
+# Log source  : Sysmon, EventCode 1 (process creation)
+# Alert config: trigger Per-Result, no throttle, severity Critical
+
+index="win_server" source="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1
+| where match(Image,"(?i)\\\\(cmd|powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32)\.exe$")
+| where match(ParentImage,"(?i)\\\\(winword|excel|powerpnt|outlook|wmiprvse|chrome|msedge|firefox)\.exe$")
+| table _time Computer User ParentImage ParentCommandLine Image CommandLine

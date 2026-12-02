@@ -1,0 +1,21 @@
+# Rule 4 - New User Privilege Escalation
+# MITRE ATT&CK: T1136.002 (Create Account: Domain Account) + T1098.007 (Additional Local or Domain Groups)
+# Log source  : Windows Security, EventCode 4720 (user created) + 4732 (member added to local group)
+# Alert config: trigger Per-Result, throttle on field AccountSID for 30 minutes, severity Critical
+# Logic       : a new account added to Administrators (S-1-5-32-544) within 30 minutes (1800 s) of creation
+
+index=win_server source="WinEventLog:Security" EventCode IN (4720,4732)
+| eval AccountSID=case(EventCode=4720, New_Account_Security_ID, EventCode=4732, Member_Security_ID)
+| eval AccountName=if(EventCode=4720,New_Account_Account_Name,null())
+| eval Created_Time=if(EventCode=4720,_time,null())
+| eval Added_Time=if(EventCode=4732,_time,null())
+| eval Added_To_Group=if(EventCode=4732,Group_Name,null())
+| eval Group_SID=if(EventCode=4732,Group_Security_ID,null())
+| stats min(Created_Time) as Created_Time min(Added_Time) as Added_Time
+        values(AccountName) as AccountName values(Added_To_Group) as Added_To_Group
+        values(Group_SID) as Group_SID by AccountSID
+| where isnotnull(Created_Time) AND isnotnull(Added_Time)
+| where Added_Time>=Created_Time AND (Added_Time-Created_Time)<=1800
+| where Group_SID="S-1-5-32-544"
+| eval Time_To_Escalation=round(Added_Time-Created_Time,0)
+| table AccountName Added_To_Group Created_Time Added_Time Time_To_Escalation

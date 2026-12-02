@@ -1,0 +1,11 @@
+# Rule 3 - Suspicious Encoded PowerShell Execution
+# MITRE ATT&CK: T1059.001 (PowerShell)
+# Log source  : Sysmon, EventCode 1 (process creation)
+# Alert config: trigger Per-Result, no throttle, severity Critical
+# The Splunk Universal Forwarder's own PowerShell scripts are excluded to avoid false positives.
+
+index="win_server" source="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1
+Image="*\\powershell.exe"
+(CommandLine="* -enc *" OR CommandLine="* -EncodedCommand *" OR CommandLine="* -e *")
+NOT ParentImage="C:\\Program Files\\SplunkUniversalForwarder\\*"
+| table _time Computer User ParentImage CommandLine

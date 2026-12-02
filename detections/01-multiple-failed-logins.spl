@@ -1,0 +1,7 @@
+# Rule 1 - Multiple Failed Login Attempts
+# MITRE ATT&CK: T1110 (Brute Force)
+# Log source  : Windows Security, EventCode 4625
+# Alert config: trigger when number of results > 10 in 3 minutes,
+#               trigger "For each result", throttle 3 minutes, severity High
+
+index=* EventCode=4625

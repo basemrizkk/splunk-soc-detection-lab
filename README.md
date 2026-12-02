@@ -6,19 +6,66 @@ A hands-on blue team lab: collect Active Directory and Sysmon logs into Splunk, 
 
 ## Lab architecture
 
+The lab follows the path an alert takes in a real SOC: something happens on a Windows domain controller, Windows and Sysmon record it, a forwarder ships the logs to a SIEM, and a saved search turns matching events into an alert an analyst can see. An attacker machine generates the activity, so every stage can be tested end to end.
+
 ```mermaid
 flowchart LR
-    A["Attacker<br/>Kali Linux<br/>Hydra, wmic, PowerShell, net user"] -->|SSH attempts and local commands| B["Target<br/>Windows Server 2022<br/>PCD22.admin.local<br/>Active Directory, Sysmon, Splunk UF"]
-    B -->|forwarded logs<br/>index win_server| C["SIEM<br/>Splunk Enterprise"]
-    C --> D["4 detection rules<br/>saved as alerts"]
-    C --> E["SOC Overview dashboard"]
+    subgraph ATK["Attacker"]
+        K["Kali Linux<br/>Hydra"]
+    end
+
+    subgraph TGT["Target: PCD22.admin.local (192.168.1.133)<br/>Windows Server 2022, domain controller"]
+        L["SSH logon attempts"]
+        AD["Active Directory<br/>audit policy set by GPO"]
+        SEC["Windows Security log"]
+        SYS["Sysmon"]
+        SYSLOG["Sysmon/Operational log"]
+        UF["Splunk Universal Forwarder"]
+        L --> SEC
+        AD --> SEC
+        SYS --> SYSLOG
+        SEC --> UF
+        SYSLOG --> UF
+    end
+
+    subgraph SIEM["Splunk Enterprise"]
+        IDX[("index win_server")]
+        RULES["4 detection rules<br/>saved as alerts"]
+        DASH["SOC Overview dashboard"]
+        IDX --> RULES
+        IDX --> DASH
+    end
+
+    K -->|"password guessing, port 22"| L
+    UF -->|"forwarded events"| IDX
 ```
 
-| Role | System | Notes |
+### Components
+
+| Component | Role in the lab |
+|---|---|
+| Kali Linux | Attacker machine. Runs Hydra against SSH on the target to produce failed logons. |
+| Windows Server 2022 (`PCD22.admin.local`, 192.168.1.133) | Domain controller for `admin.local`. Hosts Active Directory and Sysmon, and is where the test activity happens. |
+| Group Policy (Advanced Audit Policy) | Makes Windows write account, group and logon events to the Security log. |
+| Sysmon | Records process creation with full command line and parent process, which the Security log does not provide. |
+| Splunk Universal Forwarder | Reads both logs on the server and sends them to Splunk. |
+| Splunk Enterprise | Stores events in index `win_server`, runs the four detection rules as saved alerts, and renders the dashboard. |
+
+### What is collected and who uses it
+
+| Log | Splunk source | Captures | Used by |
+|---|---|---|---|
+| Windows Security | `WinEventLog:Security` | logons (4624, 4625), user creation (4720), group changes (4728, 4732) | Rules 1 and 4, dashboard |
+| Sysmon | `XmlWinEventLog:Microsoft-Windows-Sysmon/Operational` | process creation (Event ID 1) with `Image`, `CommandLine`, `ParentImage` | Rules 2 and 3 |
+
+### Where each test runs
+
+| Rule | How it is triggered | Run from |
 |---|---|---|
-| Attacker | Kali Linux | Hydra for password guessing, built-in Windows commands for the other tests |
-| Target | Windows Server 2022 | Domain `admin.local`, Active Directory, Sysmon, Splunk Universal Forwarder |
-| SIEM | Splunk Enterprise | Index `win_server`, Security log and Sysmon/Operational |
+| 1. Brute force | Hydra password guessing over SSH | Kali Linux, against 192.168.1.133 |
+| 2. Parent to child process | `wmic process call create` | Elevated command prompt on the server |
+| 3. Encoded PowerShell | `powershell.exe -EncodedCommand ...` | Elevated command prompt on the server |
+| 4. Privilege escalation | `net user` and `net localgroup`, or Active Directory Users and Computers | Elevated prompt or GUI on the server |
 
 Earlier labs covered Windows Event Logs, Apache web server logs and suspicious web request detection, so they are not repeated here.
 
